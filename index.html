@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>ระบบบันทึกการผ่อนบ้าน</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Use a simple style inspired by earlier versions: cards, responsive grid, and buttons -->
+  <style>
+    :root {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.4;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #f5f5f7;
+      color: #222;
+    }
+
+    h1, h2, h3 {
+      margin-top: 0;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 16px 20px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.06);
+      margin-bottom: 16px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px 16px;
+    }
+
+    label {
+      font-size: 0.9rem;
+      font-weight: 500;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    input[type="number"],
+    input[type="date"],
+    input[type="text"],
+    select {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      font-size: 0.9rem;
+      box-sizing: border-box;
+    }
+
+    input:focus,
+    select:focus {
+      outline: none;
+      border-color: #007aff;
+      box-shadow: 0 0 0 2px rgba(0,122,255,0.15);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    button {
+      border-radius: 999px;
+      border: none;
+      padding: 10px 16px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      background: #007aff;
+      color: #fff;
+    }
+
+    button.secondary {
+      background: #e5e5ea;
+      color: #111;
+    }
+
+    button.danger {
+      background: #ff3b30;
+      color: #fff;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    .summary-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 8px;
+      font-size: 0.9rem;
+    }
+
+    .summary-chip {
+      background: #f2f2f7;
+      border-radius: 999px;
+      padding: 6px 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    thead {
+      position: sticky;
+      top: 0;
+      background: #f9f9fb;
+      z-index: 1;
+    }
+
+    th, td {
+      border-bottom: 1px solid #eee;
+      padding: 6px 4px;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    th:first-child, td:first-child {
+      text-align: center;
+    }
+
+    th:nth-child(2), td:nth-child(2),
+    th:nth-child(3), td:nth-child(3),
+    th:nth-child(9), td:nth-child(9) {
+      text-align: left;
+    }
+
+    .table-wrapper {
+      max-height: 380px;
+      overflow: auto;
+      border-radius: 12px;
+      border: 1px solid #e5e5ea;
+      background: #fff;
+    }
+
+    .negative {
+      color: #c00;
+    }
+
+    @media (max-width: 600px) {
+      body {
+        padding: 12px;
+      }
+      th, td {
+        font-size: 0.75rem;
+      }
+    }
+  </style>
+  <!-- Include Chart.js from CDN for graphing balance -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<div class="container">
+  <h1>ระบบบันทึกการผ่อนบ้าน 🏠</h1>
+  <p class="text-muted">ข้อมูลทั้งหมดจะถูกเก็บในอุปกรณ์ของคุณ (localStorage) และสามารถนำไปใช้งานแบบ PWA ผ่านการเพิ่มไอคอนบนหน้าจอได้</p>
+
+  <!-- Card: Loan configuration -->
+  <div class="card">
+    <h2>1. ตั้งค่าข้อมูลเงินกู้</h2>
+    <p class="text-muted">ค่าเริ่มต้นตั้งตามสัญญา: วงเงิน 2,393,000 บาท, ค่าที่ดิน 500,000 บาท, ระยะเวลากู้ 30 ปี, ดอกเบี้ย 2.5% → 3.1% → 4.0% → MRR-1.0, ผ่อน 30 ปี</p>
+    <div class="grid-2">
+      <div>
+        <label for="principal">วงเงินกู้รวม (บาท)</label>
+        <input type="number" id="principal" min="0" step="1000" />
+      </div>
+      <div>
+        <label for="landCost">ในนี้เป็นค่าที่ดิน (บาท)</label>
+        <input type="number" id="landCost" min="0" step="1000" />
+      </div>
+      <div>
+        <label for="termYears">ระยะเวลากู้ (ปี)</label>
+        <input type="number" id="termYears" min="1" max="40" />
+      </div>
+      <div>
+        <label for="startDate">วันที่เริ่มนับงวด</label>
+        <input type="date" id="startDate" />
+      </div>
+      <div>
+        <label for="mrr">อัตรา MRR ปัจจุบัน (% ต่อปี)</label>
+        <input type="number" id="mrr" step="0.001" />
+      </div>
+    </div>
+    <h3>อัตราดอกเบี้ยตามช่วง</h3>
+    <div class="grid-2">
+      <div>
+        <label>เดือน 1–12 (% ต่อปี)</label>
+        <input type="number" id="rate1" step="0.01" />
+      </div>
+      <div>
+        <label>เดือน 13–24 (% ต่อปี)</label>
+        <input type="number" id="rate2" step="0.01" />
+      </div>
+      <div>
+        <label>เดือน 25–36 (% ต่อปี)</label>
+        <input type="number" id="rate3" step="0.01" />
+      </div>
+      <div>
+        <label>เดือน 37 เป็นต้นไป (% ต่อปี)</label>
+        <input type="number" id="rate4" step="0.01" />
+      </div>
+    </div>
+    <h3>ค่างวดตามสัญญา (ยอดที่ “ควรจ่าย”)</h3>
+    <div class="grid-2">
+      <div>
+        <label>เดือน 1–12 (บาท/เดือน)</label>
+        <input type="number" id="pay1" step="100" />
+      </div>
+      <div>
+        <label>เดือน 13–24 (บาท/เดือน)</label>
+        <input type="number" id="pay2" step="100" />
+      </div>
+      <div>
+        <label>เดือน 25–36 (บาท/เดือน)</label>
+        <input type="number" id="pay3" step="100" />
+      </div>
+      <div>
+        <label>เดือน 37 เป็นต้นไป (บาท/เดือน)</label>
+        <input type="number" id="pay4" step="100" />
+      </div>
+    </div>
+    <div class="btn-row">
+      <button id="saveConfigBtn">บันทึกการตั้งค่า</button>
+      <button class="secondary" id="resetConfigBtn">รีเซ็ตกลับค่าเริ่มต้น</button>
+    </div>
+  </div>
+
+  <!-- Card: Payment form -->
+  <div class="card">
+    <h2>2. บันทึกการชำระหนี้รายงวด</h2>
+    <p class="text-muted">กรอกงวด, วันที่, ยอดจ่ายจริง, ยอดโปะเพิ่ม (ถ้ามี) และหมายเหตุ จากนั้นกดบันทึก</p>
+    <div class="grid-2">
+      <div>
+        <label for="period">งวดที่</label>
+        <input type="number" id="period" min="1" />
+      </div>
+      <div>
+        <label for="payDate">วันที่ชำระ</label>
+        <input type="date" id="payDate" />
+      </div>
+      <div>
+        <label for="actualPay">ยอดที่จ่ายจริง (บาท)</label>
+        <input type="number" id="actualPay" step="10" />
+      </div>
+      <div>
+        <label for="extraPay">โปะเพิ่ม (บาท)</label>
+        <input type="number" id="extraPay" step="10" value="0" />
+      </div>
+      <div>
+        <label for="note">หมายเหตุ</label>
+        <input type="text" id="note" />
+      </div>
+    </div>
+    <div class="btn-row">
+      <button id="addPaymentBtn">บันทึกงวดนี้</button>
+      <button class="danger" id="clearAllPaymentsBtn">ลบข้อมูลการชำระทั้งหมด</button>
+    </div>
+  </div>
+
+  <!-- Card: Summary -->
+  <div class="card">
+    <h2>3. สรุปภาพรวม</h2>
+    <div class="summary-row">
+      <div class="summary-chip">ยอดกู้รวม: <span id="summaryPrincipal" class="highlight">-</span> บาท</div>
+      <div class="summary-chip">ในนี้เป็นค่าที่ดิน: <span id="summaryLand" class="highlight">-</span> บาท</div>
+      <div class="summary-chip">ส่วนที่เป็นตัวบ้าน: <span id="summaryHouse" class="highlight">-</span> บาท</div>
+    </div>
+    <div class="summary-row">
+      <div class="summary-chip">งวดที่บันทึกแล้ว: <span id="sumPeriods" class="highlight">0</span> งวด</div>
+      <div class="summary-chip">ยอดจ่ายรวม (ผ่อน): <span id="sumPaid" class="highlight">0</span> บาท</div>
+      <div class="summary-chip">ดอกเบี้ยรวม: <span id="sumInterest" class="highlight">0</span> บาท</div>
+      <div class="summary-chip">เงินต้นลดลง: <span id="sumPrincipal" class="highlight">0</span> บาท</div>
+      <div class="summary-chip">เงินต้นคงเหลือ: <span id="remainingPrincipal" class="highlight">0</span> บาท</div>
+    </div>
+    <div class="summary-row">
+      <div class="summary-chip">ค่าประกันอัคคีภัยรวม: <span id="sumFireInsurance" class="highlight">0</span> บาท</div>
+      <div class="summary-chip">ค่าประกันชีวิตสินเชื่อรวม: <span id="sumLifeInsurance" class="highlight">0</span> บาท</div>
+      <div class="summary-chip">ค่าใช้จ่ายรีไฟแนนซ์รวม: <span id="sumRefinance" class="highlight">0</span> บาท</div>
+    </div>
+    <div class="summary-row">
+      <div class="summary-chip">รวมจ่ายทั้งหมด: <span id="sumTotalAll" class="highlight">0</span> บาท</div>
+    </div>
+    <div style="margin-top:10px; height:220px;">
+      <canvas id="balanceChart"></canvas>
+      <div class="muted" style="margin-top:4px; font-size:0.8rem;">กราฟแสดงเงินต้นคงเหลือปลายงวด (ค่อย ๆ ลดลงเมื่อผ่อน)</div>
+    </div>
+  </div>
+
+  <!-- Card: Payment details table -->
+  <div class="card">
+    <h2>4. รายละเอียดการผ่อนแต่ละงวด</h2>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+        <tr>
+          <th>งวด</th>
+          <th>วันที่</th>
+          <th>งวดตามสัญญา</th>
+          <th>จ่ายจริง</th>
+          <th>โปะเพิ่ม</th>
+          <th>ดอกเบี้ย</th>
+          <th>เงินต้น</th>
+          <th>คงเหลือ</th>
+          <th>หมายเหตุ</th>
+        </tr>
+        </thead>
+        <tbody id="paymentTableBody">
+        <!-- rows go here -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Card: Insurance and refinance entries -->
+  <div class="card">
+    <h2>5. ค่าประกันบ้าน &amp; รีไฟแนนซ์ &amp; ประกันชีวิต</h2>
+    <!-- Fire insurance -->
+    <h3>5.1 บันทึกค่าประกันอัคคีภัย</h3>
+    <p class="text-muted">ทุกครั้งที่ชำระค่าเบี้ยประกันอัคคีภัย ให้กรอกที่นี่</p>
+    <div class="grid-2">
+      <div>
+        <label for="fireDate">วันที่ชำระ</label>
+        <input type="date" id="fireDate" />
+      </div>
+      <div>
+        <label for="fireAmount">จำนวนเงิน (บาท)</label>
+        <input type="number" id="fireAmount" step="10" />
+      </div>
+      <div>
+        <label for="fireNote">หมายเหตุ</label>
+        <input type="text" id="fireNote" />
+      </div>
+    </div>
+    <div class="btn-row">
+      <button id="addFireInsuranceBtn">บันทึกค่าประกัน</button>
+      <button class="danger" id="clearFireInsurancesBtn">ลบค่าประกันทั้งหมด</button>
+    </div>
+    <div style="overflow-x:auto; margin-top:8px;">
+      <table>
+        <thead>
+        <tr>
+          <th>วันที่</th>
+          <th>จำนวนเงิน</th>
+          <th>หมายเหตุ</th>
+        </tr>
+        </thead>
+        <tbody id="fireTableBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Refinance -->
+    <h3 style="margin-top:16px;">5.2 บันทึกค่าใช้จ่ายรีไฟแนนซ์</h3>
+    <p class="text-muted">ใส่ค่าใช้จ่ายรอบรีไฟแต่ละครั้ง รวมค่าโอน จดจำนอง ฯลฯ</p>
+    <div class="grid-2">
+      <div>
+        <label for="refinanceDate">วันที่รีไฟแนนซ์</label>
+        <input type="date" id="refinanceDate" />
+      </div>
+      <div>
+        <label for="refinanceCost">ค่าใช้จ่ายรวม (บาท)</label>
+        <input type="number" id="refinanceCost" step="10" />
+      </div>
+      <div>
+        <label for="refinanceBank">ธนาคาร/สถาบันการเงิน</label>
+        <input type="text" id="refinanceBank" />
+      </div>
+      <div>
+        <label for="refinanceNote">รายละเอียดเพิ่มเติม</label>
+        <input type="text" id="refinanceNote" />
+      </div>
+    </div>
+    <div class="btn-row">
+      <button id="addRefinanceBtn">บันทึกรีไฟแนนซ์</button>
+      <button class="danger" id="clearRefinancesBtn">ลบข้อมูลรีไฟทั้งหมด</button>
+    </div>
+    <div style="overflow-x:auto; margin-top:8px;">
+      <table>
+        <thead>
+        <tr>
+          <th>วันที่</th>
+          <th>ค่าใช้จ่าย</th>
+          <th>ธนาคาร</th>
+          <th>รายละเอียด</th>
+        </tr>
+        </thead>
+        <tbody id="refinanceTableBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Life insurance -->
+    <h3 style="margin-top:16px;">5.3 บันทึกค่าประกันชีวิตสินเชื่อบ้าน</h3>
+    <p class="text-muted">สำหรับเบี้ยประกันชีวิตที่เกี่ยวข้องกับสินเชื่อบ้าน (MRTA/MLTA)</p>
+    <div class="grid-2">
+      <div>
+        <label for="lifeDate">วันที่ชำระ</label>
+        <input type="date" id="lifeDate" />
+      </div>
+      <div>
+        <label for="lifeAmount">จำนวนเงิน (บาท)</label>
+        <input type="number" id="lifeAmount" step="10" />
+      </div>
+      <div>
+        <label for="lifeNote">หมายเหตุ</label>
+        <input type="text" id="lifeNote" />
+      </div>
+    </div>
+    <div class="btn-row">
+      <button id="addLifeInsuranceBtn">บันทึกประกันชีวิต</button>
+      <button class="danger" id="clearLifeInsurancesBtn">ลบประกันชีวิตทั้งหมด</button>
+    </div>
+    <div style="overflow-x:auto; margin-top:8px;">
+      <table>
+        <thead>
+        <tr>
+          <th>วันที่</th>
+          <th>จำนวนเงิน</th>
+          <th>หมายเหตุ</th>
+        </tr>
+        </thead>
+        <tbody id="lifeTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const STORAGE_KEY = "mortgageTrackerConfigAndPayments_v3";
+
+  // State holds configuration and all entries
+  let state = {
+    config: {
+      principal: 2393000,
+      landCost: 500000,
+      termYears: 30,
+      startDate: null,
+      mrr: 6.245,
+      rate1: 2.5,
+      rate2: 3.1,
+      rate3: 4.0,
+      rate4: 5.245,
+      pay1: 9500,
+      pay2: 10200,
+      pay3: 11400,
+      pay4: 14400
+    },
+    payments: [], // array of payment objects
+    fireInsurances: [], // array of {date, amount, note}
+    refinances: [], // array of {date, cost, bank, note}
+    lifeInsurances: [] // array of {date, amount, note}
+  };
+
+  let balanceChart = null;
+
+  // Load state from localStorage
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.config) state.config = Object.assign(state.config, parsed.config);
+        if (Array.isArray(parsed.payments)) state.payments = parsed.payments;
+        if (Array.isArray(parsed.fireInsurances)) state.fireInsurances = parsed.fireInsurances;
+        if (Array.isArray(parsed.refinances)) state.refinances = parsed.refinances;
+        if (Array.isArray(parsed.lifeInsurances)) state.lifeInsurances = parsed.lifeInsurances;
+      }
+    } catch (e) {
+      console.error("Cannot load state:", e);
+    }
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function formatNumber(num) {
+    if (num === null || num === undefined || isNaN(num)) return "-";
+    return num.toLocaleString("th-TH", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  }
+
+  function getRateForPeriod(period) {
+    const { rate1, rate2, rate3, rate4 } = state.config;
+    if (period <= 12) return rate1 / 100.0;
+    if (period <= 24) return rate2 / 100.0;
+    if (period <= 36) return rate3 / 100.0;
+    return rate4 / 100.0;
+  }
+
+  function getScheduledPayForPeriod(period) {
+    const { pay1, pay2, pay3, pay4 } = state.config;
+    if (period <= 12) return pay1;
+    if (period <= 24) return pay2;
+    if (period <= 36) return pay3;
+    return pay4;
+  }
+
+  function recalcAndRender() {
+    // Payment table rendering and summary calculation
+    const tbody = document.getElementById("paymentTableBody");
+    tbody.innerHTML = "";
+    let balance = Number(state.config.principal) || 0;
+    const labels = [];
+    const balances = [];
+    const paymentsSorted = [...state.payments].sort((a, b) => Number(a.period) - Number(b.period));
+    let sumPaid = 0;
+    let sumInterest = 0;
+    let sumPrincipal = 0;
+    paymentsSorted.forEach((p) => {
+      const period = Number(p.period);
+      const rateYear = getRateForPeriod(period);
+      const rateMonth = rateYear / 12.0;
+      const scheduled = getScheduledPayForPeriod(period);
+      const actual = Number(p.actualPay) || 0;
+      const extra = Number(p.extraPay) || 0;
+      const interest = balance * rateMonth;
+      let principalPaid = actual - interest;
+      balance = balance - principalPaid - extra;
+      sumPaid += actual + extra;
+      sumInterest += interest;
+      sumPrincipal += principalPaid + extra;
+      labels.push(`งวด ${period}`);
+      balances.push(balance);
+      const tr = document.createElement("tr");
+      function td(text, className) {
+        const cell = document.createElement("td");
+        cell.textContent = text;
+        if (className) cell.className = className;
+        return cell;
+      }
+      tr.appendChild(td(period));
+      tr.appendChild(td(p.date || "-"));
+      tr.appendChild(td(formatNumber(scheduled)));
+      tr.appendChild(td(formatNumber(actual)));
+      tr.appendChild(td(formatNumber(extra)));
+      tr.appendChild(td(formatNumber(interest)));
+      tr.appendChild(td(formatNumber(principalPaid), principalPaid < 0 ? "negative" : ""));
+      tr.appendChild(td(formatNumber(balance)));
+      tr.appendChild(td(p.note || ""));
+      tbody.appendChild(tr);
+    });
+
+    // Totals for other categories
+    let totalFire = 0;
+    state.fireInsurances.forEach(item => {
+      totalFire += Number(item.amount) || 0;
+    });
+    let totalLife = 0;
+    state.lifeInsurances.forEach(item => {
+      totalLife += Number(item.amount) || 0;
+    });
+    let totalRefin = 0;
+    state.refinances.forEach(item => {
+      totalRefin += Number(item.cost) || 0;
+    });
+
+    // Update summary chips
+    document.getElementById("sumPeriods").textContent = paymentsSorted.length.toString();
+    document.getElementById("sumPaid").textContent = formatNumber(sumPaid);
+    document.getElementById("sumInterest").textContent = formatNumber(sumInterest);
+    document.getElementById("sumPrincipal").textContent = formatNumber(sumPrincipal);
+    document.getElementById("remainingPrincipal").textContent = formatNumber(balance);
+    document.getElementById("sumFireInsurance").textContent = formatNumber(totalFire);
+    document.getElementById("sumLifeInsurance").textContent = formatNumber(totalLife);
+    document.getElementById("sumRefinance").textContent = formatNumber(totalRefin);
+    document.getElementById("sumTotalAll").textContent = formatNumber(sumPaid + totalFire + totalLife + totalRefin);
+    // Show principal, land, house cost
+    const principal = Number(state.config.principal) || 0;
+    const land = Number(state.config.landCost) || 0;
+    const house = principal - land;
+    document.getElementById("summaryPrincipal").textContent = formatNumber(principal);
+    document.getElementById("summaryLand").textContent = formatNumber(land);
+    document.getElementById("summaryHouse").textContent = formatNumber(house);
+    // Next period auto
+    const nextPeriod = paymentsSorted.length > 0 ? paymentsSorted[paymentsSorted.length - 1].period + 1 : 1;
+    document.getElementById("period").value = nextPeriod;
+    // Update chart
+    updateChart(labels, balances);
+    // Render other lists
+    renderFireInsurances();
+    renderRefinances();
+    renderLifeInsurances();
+  }
+
+  function updateChart(labels, balances) {
+    const canvas = document.getElementById("balanceChart");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (balanceChart) {
+      balanceChart.data.labels = labels;
+      balanceChart.data.datasets[0].data = balances;
+      balanceChart.update();
+      return;
+    }
+    balanceChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: "เงินต้นคงเหลือ (บาท)",
+            data: balances,
+            tension: 0.2,
+            pointRadius: 2,
+            borderWidth: 2
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: {
+            ticks: {
+              callback: (value) => value.toLocaleString("th-TH")
+            }
+          }
+        },
+        plugins: {
+          legend: {
+            labels: {
+              font: { size: 11 }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  // Fill config form from state.config
+  function fillConfigForm() {
+    const cfg = state.config;
+    document.getElementById("principal").value = cfg.principal;
+    document.getElementById("landCost").value = cfg.landCost;
+    document.getElementById("termYears").value = cfg.termYears;
+    document.getElementById("mrr").value = cfg.mrr;
+    document.getElementById("rate1").value = cfg.rate1;
+    document.getElementById("rate2").value = cfg.rate2;
+    document.getElementById("rate3").value = cfg.rate3;
+    document.getElementById("rate4").value = cfg.rate4;
+    document.getElementById("pay1").value = cfg.pay1;
+    document.getElementById("pay2").value = cfg.pay2;
+    document.getElementById("pay3").value = cfg.pay3;
+    document.getElementById("pay4").value = cfg.pay4;
+    if (!cfg.startDate) {
+      const today = new Date();
+      const yyyy = today.getFullYear();
+      const mm = String(today.getMonth() + 1).padStart(2, "0");
+      const dd = String(today.getDate()).padStart(2, "0");
+      cfg.startDate = `${yyyy}-${mm}-${dd}`;
+    }
+    document.getElementById("startDate").value = cfg.startDate;
+  }
+
+  // Read config from form into state.config
+  function readConfigFromForm() {
+    const cfg = state.config;
+    cfg.principal = Number(document.getElementById("principal").value) || cfg.principal;
+    cfg.landCost = Number(document.getElementById("landCost").value) || cfg.landCost;
+    cfg.termYears = Number(document.getElementById("termYears").value) || cfg.termYears;
+    cfg.startDate = document.getElementById("startDate").value || cfg.startDate;
+    cfg.mrr = Number(document.getElementById("mrr").value) || cfg.mrr;
+    cfg.rate1 = Number(document.getElementById("rate1").value) || cfg.rate1;
+    cfg.rate2 = Number(document.getElementById("rate2").value) || cfg.rate2;
+    cfg.rate3 = Number(document.getElementById("rate3").value) || cfg.rate3;
+    cfg.rate4 = Number(document.getElementById("rate4").value) || cfg.rate4;
+    cfg.pay1 = Number(document.getElementById("pay1").value) || cfg.pay1;
+    cfg.pay2 = Number(document.getElementById("pay2").value) || cfg.pay2;
+    cfg.pay3 = Number(document.getElementById("pay3").value) || cfg.pay3;
+    cfg.pay4 = Number(document.getElementById("pay4").value) || cfg.pay4;
+  }
+
+  function resetConfigToDefault() {
+    state.config = {
+      principal: 2393000,
+      landCost: 500000,
+      termYears: 30,
+      startDate: state.config.startDate || null,
+      mrr: 6.245,
+      rate1: 2.5,
+      rate2: 3.1,
+      rate3: 4.0,
+      rate4: 5.245,
+      pay1: 9500,
+      pay2: 10200,
+      pay3: 11400,
+      pay4: 14400
+    };
+  }
+
+  // Render lists for insurances and refinances
+  function renderFireInsurances() {
+    const tbody = document.getElementById("fireTableBody");
+    tbody.innerHTML = "";
+    state.fireInsurances.forEach(item => {
+      const tr = document.createElement("tr");
+      const tdDate = document.createElement("td");
+      tdDate.textContent = item.date || "-";
+      const tdAmount = document.createElement("td");
+      tdAmount.textContent = formatNumber(item.amount);
+      const tdNote = document.createElement("td");
+      tdNote.textContent = item.note || "";
+      tr.appendChild(tdDate);
+      tr.appendChild(tdAmount);
+      tr.appendChild(tdNote);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderRefinances() {
+    const tbody = document.getElementById("refinanceTableBody");
+    tbody.innerHTML = "";
+    state.refinances.forEach(item => {
+      const tr = document.createElement("tr");
+      const tdDate = document.createElement("td"); tdDate.textContent = item.date || "-";
+      const tdCost = document.createElement("td"); tdCost.textContent = formatNumber(item.cost);
+      const tdBank = document.createElement("td"); tdBank.textContent = item.bank || "";
+      const tdNote = document.createElement("td"); tdNote.textContent = item.note || "";
+      tr.appendChild(tdDate);
+      tr.appendChild(tdCost);
+      tr.appendChild(tdBank);
+      tr.appendChild(tdNote);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderLifeInsurances() {
+    const tbody = document.getElementById("lifeTableBody");
+    tbody.innerHTML = "";
+    state.lifeInsurances.forEach(item => {
+      const tr = document.createElement("tr");
+      const tdDate = document.createElement("td"); tdDate.textContent = item.date || "-";
+      const tdAmount = document.createElement("td"); tdAmount.textContent = formatNumber(item.amount);
+      const tdNote = document.createElement("td"); tdNote.textContent = item.note || "";
+      tr.appendChild(tdDate);
+      tr.appendChild(tdAmount);
+      tr.appendChild(tdNote);
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    loadState();
+    fillConfigForm();
+    recalcAndRender();
+    // Config buttons
+    document.getElementById("saveConfigBtn").addEventListener("click", () => {
+      readConfigFromForm();
+      saveState();
+      recalcAndRender();
+      alert("บันทึกการตั้งค่าเรียบร้อย");
+    });
+    document.getElementById("resetConfigBtn").addEventListener("click", () => {
+      resetConfigToDefault();
+      fillConfigForm();
+      saveState();
+      recalcAndRender();
+    });
+    // Payment buttons
+    document.getElementById("addPaymentBtn").addEventListener("click", () => {
+      const period = Number(document.getElementById("period").value);
+      const date = document.getElementById("payDate").value;
+      const actualPay = Number(document.getElementById("actualPay").value);
+      const extraPay = Number(document.getElementById("extraPay").value) || 0;
+      const note = document.getElementById("note").value;
+      if (!period || !actualPay) {
+        alert("กรุณากรอก 'งวดที่' และ 'ยอดที่จ่ายจริง'");
+        return;
+      }
+      // Remove existing period if duplicate
+      state.payments = state.payments.filter(p => Number(p.period) !== period);
+      state.payments.push({ period, date, actualPay, extraPay, note });
+      saveState();
+      recalcAndRender();
+      document.getElementById("actualPay").value = "";
+      document.getElementById("extraPay").value = "0";
+      document.getElementById("note").value = "";
+    });
+    document.getElementById("clearAllPaymentsBtn").addEventListener("click", () => {
+      if (!confirm("แน่ใจหรือไม่ว่าจะลบข้อมูลการชำระทั้งหมด?")) return;
+      state.payments = [];
+      saveState();
+      recalcAndRender();
+    });
+    // Fire insurance buttons
+    document.getElementById("addFireInsuranceBtn").addEventListener("click", () => {
+      const date = document.getElementById("fireDate").value;
+      const amount = Number(document.getElementById("fireAmount").value);
+      const note = document.getElementById("fireNote").value;
+      if (!amount) {
+        alert("กรุณากรอกจำนวนเงินค่าประกัน");
+        return;
+      }
+      state.fireInsurances.push({ date, amount, note });
+      saveState();
+      recalcAndRender();
+      document.getElementById("fireAmount").value = "";
+      document.getElementById("fireNote").value = "";
+    });
+    document.getElementById("clearFireInsurancesBtn").addEventListener("click", () => {
+      if (!confirm("แน่ใจหรือไม่ว่าจะลบค่าประกันทั้งหมด?")) return;
+      state.fireInsurances = [];
+      saveState();
+      recalcAndRender();
+    });
+    // Refinance buttons
+    document.getElementById("addRefinanceBtn").addEventListener("click", () => {
+      const date = document.getElementById("refinanceDate").value;
+      const cost = Number(document.getElementById("refinanceCost").value);
+      const bank = document.getElementById("refinanceBank").value;
+      const note = document.getElementById("refinanceNote").value;
+      if (!cost) {
+        alert("กรุณากรอกค่าใช้จ่ายรีไฟแนนซ์");
+        return;
+      }
+      state.refinances.push({ date, cost, bank, note });
+      saveState();
+      recalcAndRender();
+      document.getElementById("refinanceCost").value = "";
+      document.getElementById("refinanceBank").value = "";
+      document.getElementById("refinanceNote").value = "";
+    });
+    document.getElementById("clearRefinancesBtn").addEventListener("click", () => {
+      if (!confirm("แน่ใจหรือไม่ว่าจะลบข้อมูลรีไฟทั้งหมด?")) return;
+      state.refinances = [];
+      saveState();
+      recalcAndRender();
+    });
+    // Life insurance buttons
+    document.getElementById("addLifeInsuranceBtn").addEventListener("click", () => {
+      const date = document.getElementById("lifeDate").value;
+      const amount = Number(document.getElementById("lifeAmount").value);
+      const note = document.getElementById("lifeNote").value;
+      if (!amount) {
+        alert("กรุณากรอกจำนวนเงินประกันชีวิต");
+        return;
+      }
+      state.lifeInsurances.push({ date, amount, note });
+      saveState();
+      recalcAndRender();
+      document.getElementById("lifeAmount").value = "";
+      document.getElementById("lifeNote").value = "";
+    });
+    document.getElementById("clearLifeInsurancesBtn").addEventListener("click", () => {
+      if (!confirm("แน่ใจหรือไม่ว่าจะลบประกันชีวิตทั้งหมด?")) return;
+      state.lifeInsurances = [];
+      saveState();
+      recalcAndRender();
+    });
+  });
+</script>
+</body>
+</html>
